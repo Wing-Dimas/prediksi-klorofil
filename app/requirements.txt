@@ -1,0 +1,7 @@
+gradio
+numpy
+pandas
+opencv-python-headless
+scikit-learn
+joblib
+pillow

@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Logs
+logs/
+*.log
+log_masking.csv
+
+# Raw and generated data
+image/
+images_masked/
+*.xlsx
+*.xls
+
+# Model and analysis outputs
+models/
+eda_outputs/
+app/models/
+
+# Archives and packaged outputs
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+
+# Temporary files
+tmp/
+temp/
+*.tmp
