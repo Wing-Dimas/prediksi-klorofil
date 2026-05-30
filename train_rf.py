@@ -13,10 +13,9 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import GridSearchCV, KFold, cross_val_score, train_test_split
+from sklearn.model_selection import LeaveOneOut, RandomizedSearchCV, cross_val_predict, train_test_split
 
 from feature_extraction import FEATURE_COLUMNS
-
 
 warnings.filterwarnings(
     "ignore",
@@ -26,8 +25,10 @@ warnings.filterwarnings(
 
 DEFAULT_TARGET = "klorofil total konversi"
 DEFAULT_TOP_FEATURE_COUNTS = [5, 10, 15]
-DEFAULT_N_JOBS = -1
+DEFAULT_N_JOBS = 16
 DEFAULT_CV_SPLITS = 5
+DEFAULT_CV_METHOD = "leave_one_out"
+DEFAULT_RANDOM_SEARCH_ITER = 40
 
 
 def format_elapsed_time(seconds):
@@ -142,6 +143,29 @@ def build_evaluation_comparison_table(full_metrics, selected_metrics, full_featu
     return pd.DataFrame(rows)
 
 
+def format_evaluation_comparison_for_terminal(evaluation_df):
+    display_df = evaluation_df.rename(
+        columns={
+            "feature_count": "features",
+            "accuracy_percent": "accuracy",
+        }
+    )
+    columns = ["model", "split", "features", "r2", "accuracy", "mae", "rmse"]
+    formatters = {
+        "features": lambda value: f"{int(value)}",
+        "r2": lambda value: f"{float(value):.4f}",
+        "accuracy": lambda value: f"{float(value):.2f}%",
+        "mae": lambda value: f"{float(value):.4f}",
+        "rmse": lambda value: f"{float(value):.4f}",
+    }
+    return display_df.to_string(index=False, columns=columns, formatters=formatters)
+
+
+def print_evaluation_comparison_csv(csv_path):
+    evaluation_df = pd.read_csv(csv_path)
+    print(format_evaluation_comparison_for_terminal(evaluation_df))
+
+
 def build_feature_importance_table(feature_cols, importances):
     importance_table = pd.DataFrame(
         {
@@ -157,25 +181,34 @@ def top_feature_names(importance_table, top_n):
     return importance_table.head(top_n)["feature"].tolist()
 
 
-def train_with_grid_search(
+def build_cv_splitter():
+    return LeaveOneOut()
+
+
+def train_with_randomized_search(
     X_train,
     y_train,
-    param_grid,
+    param_distributions,
     random_state,
     n_jobs=DEFAULT_N_JOBS,
     cv_splits=DEFAULT_CV_SPLITS,
+    n_iter=DEFAULT_RANDOM_SEARCH_ITER,
+    verbose=0,
 ):
     base_model = RandomForestRegressor(random_state=random_state, n_jobs=1)
-    inner_cv = KFold(n_splits=cv_splits, shuffle=True, random_state=random_state)
-    grid_search = GridSearchCV(
+    inner_cv = build_cv_splitter()
+    search = RandomizedSearchCV(
         estimator=base_model,
-        param_grid=param_grid,
+        param_distributions=param_distributions,
+        n_iter=n_iter,
         cv=inner_cv,
-        scoring="r2",
+        scoring="neg_mean_absolute_error",
         n_jobs=n_jobs,
+        random_state=random_state,
+        verbose=verbose,
     )
-    grid_search.fit(X_train, y_train)
-    return grid_search
+    search.fit(X_train, y_train)
+    return search
 
 
 def evaluate_feature_set(
@@ -186,38 +219,41 @@ def evaluate_feature_set(
     y_test,
     X_all,
     y_all,
-    param_grid,
+    param_distributions,
     random_state,
     n_jobs=DEFAULT_N_JOBS,
     cv_splits=DEFAULT_CV_SPLITS,
+    n_iter=DEFAULT_RANDOM_SEARCH_ITER,
+    verbose=0,
 ):
-    grid_search = train_with_grid_search(
+    search = train_with_randomized_search(
         X_train[feature_set],
         y_train,
-        param_grid=param_grid,
+        param_distributions=param_distributions,
         random_state=random_state,
         n_jobs=n_jobs,
         cv_splits=cv_splits,
+        n_iter=n_iter,
+        verbose=verbose,
     )
-    holdout_model = grid_search.best_estimator_
+    holdout_model = search.best_estimator_
     y_train_pred = holdout_model.predict(X_train[feature_set])
     y_pred = holdout_model.predict(X_test[feature_set])
-    cv_model = RandomForestRegressor(**grid_search.best_params_, random_state=random_state, n_jobs=1)
-    cv_scores = cross_val_score(
+    cv_model = RandomForestRegressor(**search.best_params_, random_state=random_state, n_jobs=1)
+    loo_predictions = cross_val_predict(
         cv_model,
         X_all[feature_set],
         y_all,
-        cv=KFold(n_splits=cv_splits, shuffle=True, random_state=random_state),
-        scoring="r2",
+        cv=build_cv_splitter(),
         n_jobs=n_jobs,
     )
     return {
         "feature_count": int(len(feature_set)),
         "features": list(feature_set),
-        "best_params": grid_search.best_params_,
-        "train_cv_best_r2": float(grid_search.best_score_),
-        "combined_5fold_r2_mean": float(np.mean(cv_scores)),
-        "combined_5fold_r2_scores": [float(score) for score in cv_scores],
+        "best_params": search.best_params_,
+        "train_cv_best_neg_mae": float(search.best_score_),
+        "train_cv_best_mae": float(-search.best_score_),
+        "combined_loo": evaluate_predictions(y_all, loo_predictions),
         "train": evaluate_predictions(y_train, y_train_pred),
         "holdout": evaluate_predictions(y_test, y_pred),
         "model": holdout_model,
@@ -262,6 +298,7 @@ def save_train_test_outputs(train_df, test_df, y_test, y_pred, output_dir, targe
 def write_evaluation_report(metrics, importance_table, output_path):
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     selected = metrics.get("best_selected_model")
+    random_search_iter = metrics.get("random_search_iter", DEFAULT_RANDOM_SEARCH_ITER)
     top_features = importance_table.head(10)
 
     lines = [
@@ -279,6 +316,7 @@ def write_evaluation_report(metrics, importance_table, output_path):
         f"- Total data gabungan setelah rata-rata: {metrics['rows_after_average']['combined']} data.",
         f"- Target prediksi: {metrics['target']}.",
         f"- Jumlah fitur model yang digunakan: {metrics['feature_count']} fitur.",
+        f"- RandomizedSearchCV mencoba {random_search_iter} kombinasi parameter per pencarian.",
         "",
         "3. Alur Pemrosesan",
         "- Gambar daun masked diekstraksi menjadi fitur warna RGB, HSV, dan NDI.",
@@ -286,7 +324,8 @@ def write_evaluation_report(metrics, importance_table, output_path):
         "- Data kering dirata-ratakan berdasarkan kolom Sampel dan condition.",
         "- Data basah dan kering yang sudah dirata-ratakan digabung menjadi satu dataset.",
         "- Dataset gabungan dibagi menjadi train 80 persen dan test 20 persen.",
-        "- Data train digunakan untuk pencarian parameter terbaik dengan GridSearchCV 5-fold.",
+        "- Data train digunakan untuk pencarian parameter terbaik dengan RandomizedSearchCV dan Leave-One-Out CV.",
+        "- Karena tiap fold LOO hanya punya satu data test, tuning memakai skor MAE negatif; R2 LOO dihitung dari seluruh prediksi out-of-fold.",
         "- Model terbaik diuji pada data holdout/test.",
         "",
         "4. Parameter Model Terbaik",
@@ -297,8 +336,10 @@ def write_evaluation_report(metrics, importance_table, output_path):
         f"- Train accuracy proxy: {metrics['train']['accuracy_percent']:.2f} persen.",
         f"- Train MAE: {metrics['train']['mae']:.4f}.",
         f"- Train RMSE: {metrics['train']['rmse']:.4f}.",
-        f"- Train CV best R2: {metrics['train_cv_best_r2']:.4f}.",
-        f"- Combined 5-fold R2 rata-rata: {metrics['combined_5fold_r2_mean']:.4f}.",
+        f"- Train CV best MAE: {metrics['train_cv_best_mae']:.4f}.",
+        f"- Combined LOO R2: {metrics['combined_loo']['r2']:.4f}.",
+        f"- Combined LOO MAE: {metrics['combined_loo']['mae']:.4f}.",
+        f"- Combined LOO RMSE: {metrics['combined_loo']['rmse']:.4f}.",
         f"- Holdout / test R2: {metrics['holdout']['r2']:.4f}.",
         f"- Holdout / test accuracy proxy: {metrics['holdout']['accuracy_percent']:.2f} persen.",
         f"- Holdout / test MAE: {metrics['holdout']['mae']:.4f}.",
@@ -366,6 +407,8 @@ def train_combined_model(
     top_feature_counts=None,
     n_jobs=DEFAULT_N_JOBS,
     cv_splits=DEFAULT_CV_SPLITS,
+    random_search_iter=DEFAULT_RANDOM_SEARCH_ITER,
+    verbose=0,
 ):
     pipeline_start = time.perf_counter()
     if not os.path.exists(basah_csv):
@@ -399,53 +442,63 @@ def train_combined_model(
     y_train = train_df[target_col]
     y_test = test_df[target_col]
 
-    param_grid = {
+    common_param_distribution = {
         "n_estimators": [200, 300, 500, 800],
         "max_depth": [3, 5, 8, 12, None],
         "min_samples_leaf": [1, 2, 3, 4],
         "min_samples_split": [2, 4, 6, 8, 10],
         "max_features": ["sqrt", "log2", 0.4, 0.5, 0.7],
-        "bootstrap": [True, False],
-
-        # --- tambahan yang belum ada ---
         "criterion": ["squared_error", "absolute_error", "friedman_mse", "poisson"],
-        "max_leaf_nodes": [None, 10, 20, 50, 100],   # batas jumlah daun per pohon
-        "min_impurity_decrease": [0.0, 0.01, 0.05],  # pruning ringan
-        "max_samples": [None, 0.7, 0.8, 0.9],        # hanya aktif jika bootstrap=True
-        "ccp_alpha": [0.0, 0.001, 0.01, 0.05],       # cost-complexity pruning
+        "max_leaf_nodes": [None, 10, 20, 50, 100],
+        "min_impurity_decrease": [0.0, 0.01, 0.05],
+        "ccp_alpha": [0.0, 0.001, 0.01, 0.05],
     }
+    param_distributions = [
+        {
+            **common_param_distribution,
+            "bootstrap": [True],
+            "max_samples": [None, 0.7, 0.8, 0.9],
+        },
+        {
+            **common_param_distribution,
+            "bootstrap": [False],
+            "max_samples": [None],
+        },
+    ]
 
     print(
-        f"Mulai training model 1 full features ({len(feature_cols)} fitur, CV={cv_splits}, n_jobs={n_jobs})...",
+        "Mulai training model 1 full features "
+        f"({len(feature_cols)} fitur, CV=LeaveOneOut, n_jobs={n_jobs}, n_iter={random_search_iter})...",
         flush=True,
     )
     model_1_start = time.perf_counter()
-    grid_search = train_with_grid_search(
+    search = train_with_randomized_search(
         X_train,
         y_train,
-        param_grid=param_grid,
+        param_distributions=param_distributions,
         random_state=random_state,
         n_jobs=n_jobs,
         cv_splits=cv_splits,
+        n_iter=random_search_iter,
+        verbose=verbose,
     )
 
-    holdout_model = grid_search.best_estimator_
+    holdout_model = search.best_estimator_
     y_train_pred = holdout_model.predict(X_train)
     y_pred = holdout_model.predict(X_test)
     train_metrics = evaluate_predictions(y_train, y_train_pred)
     holdout_metrics = evaluate_predictions(y_test, y_pred)
 
-    cv_model = RandomForestRegressor(**grid_search.best_params_, random_state=random_state, n_jobs=1)
-    cv_scores = cross_val_score(
+    cv_model = RandomForestRegressor(**search.best_params_, random_state=random_state, n_jobs=1)
+    loo_predictions = cross_val_predict(
         cv_model,
         X,
         y,
-        cv=KFold(n_splits=cv_splits, shuffle=True, random_state=random_state),
-        scoring="r2",
+        cv=build_cv_splitter(),
         n_jobs=n_jobs,
     )
 
-    final_model = RandomForestRegressor(**grid_search.best_params_, random_state=random_state, n_jobs=n_jobs)
+    final_model = RandomForestRegressor(**search.best_params_, random_state=random_state, n_jobs=n_jobs)
     final_model.fit(X, y)
     model_1_duration = log_training_duration("Model 1 full features", model_1_start)
 
@@ -497,10 +550,12 @@ def train_combined_model(
             y_test,
             X,
             y,
-            param_grid,
+            param_distributions,
             random_state,
             n_jobs,
             cv_splits,
+            random_search_iter,
+            verbose,
         )
         selected_result["duration_seconds"] = log_training_duration(
             f"Model 2 kandidat top {top_n} fitur",
@@ -525,7 +580,9 @@ def train_combined_model(
                 "holdout_accuracy_percent": result["holdout"]["accuracy_percent"],
                 "holdout_mae": result["holdout"]["mae"],
                 "holdout_rmse": result["holdout"]["rmse"],
-                "combined_5fold_r2_mean": result["combined_5fold_r2_mean"],
+                "combined_loo_r2": result["combined_loo"]["r2"],
+                "combined_loo_mae": result["combined_loo"]["mae"],
+                "combined_loo_rmse": result["combined_loo"]["rmse"],
                 "features": ", ".join(result["features"]),
             }
             for result in selected_results
@@ -565,6 +622,9 @@ def train_combined_model(
         "averaging_method": "group_by_Sampel_and_condition",
         "n_jobs": int(n_jobs),
         "cv_splits": int(cv_splits),
+        "cv_method": DEFAULT_CV_METHOD,
+        "random_search_iter": int(random_search_iter),
+        "verbose": int(verbose),
         "training_durations_seconds": {
             "model_1_full_features": float(model_1_duration),
             "model_2_selected_total": float(model_2_duration),
@@ -575,10 +635,10 @@ def train_combined_model(
             "total_pipeline": float(total_duration),
         },
         "feature_count": int(len(feature_cols)),
-        "best_params": grid_search.best_params_,
-        "train_cv_best_r2": float(grid_search.best_score_),
-        "combined_5fold_r2_mean": float(np.mean(cv_scores)),
-        "combined_5fold_r2_scores": [float(score) for score in cv_scores],
+        "best_params": search.best_params_,
+        "train_cv_best_neg_mae": float(search.best_score_),
+        "train_cv_best_mae": float(-search.best_score_),
+        "combined_loo": evaluate_predictions(y, loo_predictions),
         "train": train_metrics,
         "holdout": holdout_metrics,
         "train_test_files": train_test_paths,
@@ -599,9 +659,9 @@ def train_combined_model(
             "feature_count": best_selected["feature_count"],
             "features": best_selected["features"],
             "best_params": best_selected["best_params"],
-            "train_cv_best_r2": best_selected["train_cv_best_r2"],
-            "combined_5fold_r2_mean": best_selected["combined_5fold_r2_mean"],
-            "combined_5fold_r2_scores": best_selected["combined_5fold_r2_scores"],
+            "train_cv_best_neg_mae": best_selected["train_cv_best_neg_mae"],
+            "train_cv_best_mae": best_selected["train_cv_best_mae"],
+            "combined_loo": best_selected["combined_loo"],
             "train": best_selected["train"],
             "holdout": best_selected["holdout"],
             "improved_holdout_r2": bool(best_selected["holdout"]["r2"] > holdout_metrics["r2"]),
@@ -661,14 +721,18 @@ def print_metrics(metrics, model_path, features_path, metrics_path, plot_path):
     print(f"Rows before average: {metrics['rows_before_average']}")
     print(f"Rows after average : {metrics['rows_after_average']}")
     print(f"Feature count      : {metrics['feature_count']}")
+    print(f"CV method          : {metrics['cv_method']}")
+    print(f"Random search iter : {metrics['random_search_iter']}")
     print(f"Best parameters    : {metrics['best_params']}")
     print("\n--- Evaluation ---")
     print(f"Train R2               : {metrics['train']['r2']:.4f}")
     print(f"Train accuracy proxy   : {metrics['train']['accuracy_percent']:.2f}%")
     print(f"Train MAE              : {metrics['train']['mae']:.4f}")
     print(f"Train RMSE             : {metrics['train']['rmse']:.4f}")
-    print(f"Train CV best R2       : {metrics['train_cv_best_r2']:.4f}")
-    print(f"Combined 5-fold R2     : {metrics['combined_5fold_r2_mean']:.4f}")
+    print(f"Train CV best MAE      : {metrics['train_cv_best_mae']:.4f}")
+    print(f"Combined LOO R2        : {metrics['combined_loo']['r2']:.4f}")
+    print(f"Combined LOO MAE       : {metrics['combined_loo']['mae']:.4f}")
+    print(f"Combined LOO RMSE      : {metrics['combined_loo']['rmse']:.4f}")
     print(f"Holdout R2             : {metrics['holdout']['r2']:.4f}")
     print(f"Holdout accuracy proxy : {metrics['holdout']['accuracy_percent']:.2f}%")
     print(f"Holdout MAE            : {metrics['holdout']['mae']:.4f}")
@@ -685,6 +749,10 @@ def print_metrics(metrics, model_path, features_path, metrics_path, plot_path):
     print(f"FI CSV  : {metrics['feature_importance_csv']}")
     print(f"FI Plot : {metrics['feature_importance_plot']}")
     print(f"Report  : {metrics['evaluation_report']}")
+
+    if os.path.exists(metrics["evaluation_comparison_csv"]):
+        print("\n--- Evaluation Table ---")
+        print_evaluation_comparison_csv(metrics["evaluation_comparison_csv"])
 
     durations = metrics.get("training_durations_seconds", {})
     if durations:
@@ -713,7 +781,9 @@ def print_metrics(metrics, model_path, features_path, metrics_path, plot_path):
         print(f"Holdout accuracy proxy : {selected['holdout']['accuracy_percent']:.2f}%")
         print(f"Holdout MAE            : {selected['holdout']['mae']:.4f}")
         print(f"Holdout RMSE           : {selected['holdout']['rmse']:.4f}")
-        print(f"Combined 5-fold R2     : {selected['combined_5fold_r2_mean']:.4f}")
+        print(f"Combined LOO R2        : {selected['combined_loo']['r2']:.4f}")
+        print(f"Combined LOO MAE       : {selected['combined_loo']['mae']:.4f}")
+        print(f"Combined LOO RMSE      : {selected['combined_loo']['rmse']:.4f}")
         print(f"Model                  : {selected['model_path']}")
         print(f"Features file          : {selected['features_path']}")
         print(f"Metrics                : {selected['metrics_path']}")
@@ -742,13 +812,25 @@ def parse_args(argv=None):
         "--n-jobs",
         type=int,
         default=DEFAULT_N_JOBS,
-        help="Jumlah worker paralel untuk GridSearchCV/cross_val/final fit. Pakai -1 untuk semua logical CPU.",
+        help="Jumlah worker paralel untuk RandomizedSearchCV/cross_val/final fit. Pakai -1 untuk semua logical CPU.",
     )
     parser.add_argument(
         "--cv-splits",
         type=int,
         default=DEFAULT_CV_SPLITS,
-        help="Jumlah fold untuk GridSearchCV dan evaluasi cross validation.",
+        help="Kompatibilitas lama saja; diabaikan karena pipeline sekarang memakai LeaveOneOut.",
+    )
+    parser.add_argument(
+        "--random-search-iter",
+        type=int,
+        default=DEFAULT_RANDOM_SEARCH_ITER,
+        help="Jumlah kombinasi parameter acak yang dicoba per pencarian RandomizedSearchCV.",
+    )
+    parser.add_argument(
+        "--verbose",
+        type=int,
+        default=0,
+        help="Level verbose search. Pakai 1 atau 2 untuk melihat progress fitting.",
     )
     return parser.parse_args(argv)
 
@@ -764,5 +846,7 @@ if __name__ == "__main__":
         model_dir=args.model_dir,
         n_jobs=args.n_jobs,
         cv_splits=args.cv_splits,
+        random_search_iter=args.random_search_iter,
+        verbose=args.verbose,
     )
     print_metrics(*result)

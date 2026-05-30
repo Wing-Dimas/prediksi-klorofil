@@ -1,15 +1,20 @@
 import unittest
 
 import pandas as pd
+from sklearn.model_selection import LeaveOneOut
 
 from feature_extraction import FEATURE_COLUMNS
 from train_rf import (
     DEFAULT_CV_SPLITS,
+    DEFAULT_CV_METHOD,
     DEFAULT_N_JOBS,
+    DEFAULT_RANDOM_SEARCH_ITER,
     DEFAULT_TARGET,
     build_evaluation_comparison_table,
     build_combined_dataset,
+    build_cv_splitter,
     build_feature_importance_table,
+    format_evaluation_comparison_for_terminal,
     format_elapsed_time,
     get_feature_columns,
     parse_args,
@@ -24,7 +29,7 @@ class CombinedDatasetTest(unittest.TestCase):
         self.assertEqual(DEFAULT_TARGET, "klorofil total konversi")
 
     def test_training_n_jobs_can_be_configured_from_cli(self):
-        self.assertEqual(DEFAULT_N_JOBS, -1)
+        self.assertEqual(DEFAULT_N_JOBS, 16)
 
         args = parse_args(["--n-jobs", "20"])
 
@@ -36,6 +41,25 @@ class CombinedDatasetTest(unittest.TestCase):
         args = parse_args(["--cv-splits", "3"])
 
         self.assertEqual(args.cv_splits, 3)
+
+    def test_uses_leave_one_out_cross_validation(self):
+        splitter = build_cv_splitter()
+
+        self.assertEqual(DEFAULT_CV_METHOD, "leave_one_out")
+        self.assertIsInstance(splitter, LeaveOneOut)
+        self.assertEqual(splitter.get_n_splits([[1], [2], [3]]), 3)
+
+    def test_random_search_iter_can_be_configured_from_cli(self):
+        self.assertEqual(DEFAULT_RANDOM_SEARCH_ITER, 40)
+
+        args = parse_args(["--random-search-iter", "12"])
+
+        self.assertEqual(args.random_search_iter, 12)
+
+    def test_verbose_can_be_configured_from_cli(self):
+        args = parse_args(["--verbose", "2"])
+
+        self.assertEqual(args.verbose, 2)
 
     def test_formats_elapsed_training_time(self):
         self.assertEqual(format_elapsed_time(42.25), "42.25 detik")
@@ -91,8 +115,8 @@ class CombinedDatasetTest(unittest.TestCase):
             "averaging_method": "group_by_Sampel_and_condition",
             "feature_count": 2,
             "best_params": {"n_estimators": 100},
-            "train_cv_best_r2": 0.8,
-            "combined_5fold_r2_mean": 0.7,
+            "train_cv_best_mae": 0.8,
+            "combined_loo": {"r2": 0.7, "accuracy_percent": 70.0, "mae": 1.0, "rmse": 1.2},
             "train": {"r2": 0.95, "accuracy_percent": 95.0, "mae": 0.5, "rmse": 0.8},
             "holdout": {"r2": 0.9, "accuracy_percent": 90.0, "mae": 1.0, "rmse": 1.2},
             "train_test_files": {
@@ -121,11 +145,13 @@ class CombinedDatasetTest(unittest.TestCase):
         full_metrics = {
             "train": {"r2": 0.96, "accuracy_percent": 96.0, "mae": 0.4, "rmse": 0.5},
             "holdout": {"r2": 0.94, "accuracy_percent": 94.0, "mae": 0.5, "rmse": 0.6},
+            "combined_loo": {"r2": 0.93, "accuracy_percent": 93.0, "mae": 0.55, "rmse": 0.65},
         }
         selected_metrics = {
             "feature_count": 20,
             "train": {"r2": 0.95, "accuracy_percent": 95.0, "mae": 0.45, "rmse": 0.55},
             "holdout": {"r2": 0.92, "accuracy_percent": 92.0, "mae": 0.6, "rmse": 0.7},
+            "combined_loo": {"r2": 0.91, "accuracy_percent": 91.0, "mae": 0.65, "rmse": 0.75},
         }
 
         comparison = build_evaluation_comparison_table(
@@ -137,6 +163,29 @@ class CombinedDatasetTest(unittest.TestCase):
         self.assertEqual(comparison["model"].tolist(), ["full_features", "full_features", "selected_features", "selected_features"])
         self.assertEqual(comparison["split"].tolist(), ["train", "test", "train", "test"])
         self.assertEqual(comparison["feature_count"].tolist(), [28, 28, 20, 20])
+
+    def test_formats_evaluation_comparison_for_terminal(self):
+        evaluation = pd.DataFrame(
+            [
+                {
+                    "model": "full_features",
+                    "split": "test",
+                    "feature_count": 28,
+                    "r2": 0.5158035502464405,
+                    "accuracy_percent": 51.58035502464406,
+                    "mae": 0.6988643866021201,
+                    "rmse": 0.7911754493208154,
+                }
+            ]
+        )
+
+        table = format_evaluation_comparison_for_terminal(evaluation)
+
+        self.assertIn("model", table)
+        self.assertIn("features", table)
+        self.assertIn("full_features", table)
+        self.assertIn("0.5158", table)
+        self.assertIn("51.58%", table)
 
     def test_averages_each_condition_by_sample_before_combining(self):
         basah = pd.DataFrame(
