@@ -1,8 +1,9 @@
 import unittest
 import tempfile
 from pathlib import Path
+import os
 
-from predict import (
+from research.predict import (
     average_feature_rows,
     collect_image_paths,
     default_model_paths,
@@ -12,11 +13,17 @@ from predict import (
 
 
 class PredictCliTest(unittest.TestCase):
-    def test_defaults_to_combined_model(self):
-        model_path, features_path = default_model_paths()
+    def test_defaults_to_selected_model_when_marker_missing(self):
+        current_dir = os.getcwd()
+        try:
+            with tempfile.TemporaryDirectory(dir=".") as temp_dir:
+                os.chdir(temp_dir)
+                model_path, features_path = default_model_paths()
+        finally:
+            os.chdir(current_dir)
 
-        self.assertEqual(model_path, "models/rf_model_combined.joblib")
-        self.assertEqual(features_path, "models/features_combined.joblib")
+        self.assertEqual(model_path, "research/models/rf_model_selected.joblib")
+        self.assertEqual(features_path, "research/models/features_selected.joblib")
 
     def test_averages_feature_rows_before_prediction(self):
         rows = [
@@ -30,8 +37,8 @@ class PredictCliTest(unittest.TestCase):
         self.assertEqual(averaged, {"R_mean": 20.0, "G_mean": 30.0})
 
     def test_resolves_default_batch_size_from_condition(self):
-        self.assertEqual(resolve_batch_size("kering", None), 10)
-        self.assertEqual(resolve_batch_size("basah", None), 10)
+        self.assertIsNone(resolve_batch_size("kering", None))
+        self.assertIsNone(resolve_batch_size("basah", None))
         self.assertEqual(resolve_batch_size("kering", 3), 3)
 
     def test_infers_condition_from_path(self):

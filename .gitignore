@@ -36,6 +36,10 @@ images_masked/
 
 # Model and analysis outputs
 models/
+!research/models/
+research/models/*
+!research/models/snapshots/
+!research/models/snapshots/**
 eda_outputs/
 app/models/
 

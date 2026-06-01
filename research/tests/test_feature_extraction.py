@@ -5,7 +5,7 @@ import unittest
 import cv2
 import numpy as np
 
-from feature_extraction import FEATURE_COLUMNS, extract_features
+from research.feature_extraction import FEATURE_COLUMNS, extract_features
 
 
 class FeatureExtractionTest(unittest.TestCase):

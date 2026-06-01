@@ -3,8 +3,8 @@ import unittest
 import pandas as pd
 from sklearn.model_selection import LeaveOneOut
 
-from feature_extraction import FEATURE_COLUMNS
-from train_rf import (
+from research.feature_extraction import FEATURE_COLUMNS
+from research.train_rf import (
     DEFAULT_CV_SPLITS,
     DEFAULT_CV_METHOD,
     DEFAULT_N_JOBS,
@@ -99,7 +99,7 @@ class CombinedDatasetTest(unittest.TestCase):
                 test_df=test_df,
                 y_test=test_df[DEFAULT_TARGET],
                 y_pred=predictions,
-                output_dir="models/test_artifacts",
+                output_dir="research/models/test_artifacts",
                 target_col=DEFAULT_TARGET,
             )
 
@@ -120,9 +120,9 @@ class CombinedDatasetTest(unittest.TestCase):
             "train": {"r2": 0.95, "accuracy_percent": 95.0, "mae": 0.5, "rmse": 0.8},
             "holdout": {"r2": 0.9, "accuracy_percent": 90.0, "mae": 1.0, "rmse": 1.2},
             "train_test_files": {
-                "train_split": "models/train_test_split/train_split.csv",
-                "test_split": "models/train_test_split/test_split.csv",
-                "test_predictions": "models/train_test_split/test_predictions.csv",
+                "train_split": "research/models/train_test_split/train_split.csv",
+                "test_split": "research/models/train_test_split/test_split.csv",
+                "test_predictions": "research/models/train_test_split/test_predictions.csv",
             },
             "best_selected_model": None,
         }
@@ -133,7 +133,7 @@ class CombinedDatasetTest(unittest.TestCase):
         report_path = write_evaluation_report(
             metrics=metrics,
             importance_table=importance_table,
-            output_path="models/test_artifacts/evaluation_report.txt",
+            output_path="research/models/test_artifacts/evaluation_report.txt",
         )
 
         with open(report_path, encoding="utf-8") as report_file:

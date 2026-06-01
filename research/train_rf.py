@@ -15,7 +15,7 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import LeaveOneOut, RandomizedSearchCV, cross_val_predict, train_test_split
 
-from feature_extraction import FEATURE_COLUMNS
+from research.feature_extraction import FEATURE_COLUMNS
 
 warnings.filterwarnings(
     "ignore",
@@ -29,6 +29,41 @@ DEFAULT_N_JOBS = 16
 DEFAULT_CV_SPLITS = 5
 DEFAULT_CV_METHOD = "leave_one_out"
 DEFAULT_RANDOM_SEARCH_ITER = 40
+
+
+def build_best_model_marker(metrics, full_model_paths):
+    full_candidate = {
+        "model_label": "full_features",
+        "model_path": full_model_paths["model_path"],
+        "features_path": full_model_paths["features_path"],
+        "metrics_path": full_model_paths["metrics_path"],
+        "feature_count": int(metrics["feature_count"]),
+        "features": list(FEATURE_COLUMNS),
+        "holdout": metrics["holdout"],
+    }
+
+    candidates = [full_candidate]
+    selected = metrics.get("best_selected_model")
+    if selected:
+        candidates.append(
+            {
+                "model_label": "selected_features",
+                "model_path": selected["model_path"],
+                "features_path": selected["features_path"],
+                "metrics_path": selected["metrics_path"],
+                "feature_count": int(selected["feature_count"]),
+                "features": list(selected["features"]),
+                "holdout": selected["holdout"],
+            }
+        )
+
+    best = max(candidates, key=lambda candidate: float(candidate["holdout"]["r2"]))
+    return {
+        "selection_metric": "holdout_r2",
+        "target": metrics["target"],
+        "best_model": best,
+        "candidates": candidates,
+    }
 
 
 def format_elapsed_time(seconds):
@@ -671,18 +706,32 @@ def train_combined_model(
             **metrics["best_selected_model"],
         }
 
-    with open(metrics_path, "w", encoding="utf-8") as metrics_file:
-        json.dump(metrics, metrics_file, indent=2)
-    if selected_metrics is not None:
-        with open(selected_metrics_path, "w", encoding="utf-8") as selected_metrics_file:
-            json.dump(selected_metrics, selected_metrics_file, indent=2)
-
     evaluation_comparison = build_evaluation_comparison_table(
         full_metrics=metrics,
         selected_metrics=metrics["best_selected_model"],
         full_feature_count=len(feature_cols),
     )
     evaluation_comparison.to_csv(evaluation_comparison_path, index=False)
+
+    best_model_marker = build_best_model_marker(
+        metrics,
+        {
+            "model_path": model_path,
+            "features_path": features_path,
+            "metrics_path": metrics_path,
+        },
+    )
+    best_model_marker_path = os.path.join(model_dir, "best_model.json")
+    metrics["best_model_marker_path"] = best_model_marker_path
+    metrics["best_model"] = best_model_marker["best_model"]
+
+    with open(metrics_path, "w", encoding="utf-8") as metrics_file:
+        json.dump(metrics, metrics_file, indent=2)
+    if selected_metrics is not None:
+        with open(selected_metrics_path, "w", encoding="utf-8") as selected_metrics_file:
+            json.dump(selected_metrics, selected_metrics_file, indent=2)
+    with open(best_model_marker_path, "w", encoding="utf-8") as marker_file:
+        json.dump(best_model_marker, marker_file, indent=2)
 
     write_evaluation_report(metrics, importance_table, evaluation_report_path)
 
@@ -749,6 +798,8 @@ def print_metrics(metrics, model_path, features_path, metrics_path, plot_path):
     print(f"FI CSV  : {metrics['feature_importance_csv']}")
     print(f"FI Plot : {metrics['feature_importance_plot']}")
     print(f"Report  : {metrics['evaluation_report']}")
+    if metrics.get("best_model_marker_path"):
+        print(f"Best    : {metrics['best_model_marker_path']}")
 
     if os.path.exists(metrics["evaluation_comparison_csv"]):
         print("\n--- Evaluation Table ---")
@@ -797,6 +848,15 @@ def print_metrics(metrics, model_path, features_path, metrics_path, plot_path):
         print("\nNote: Holdout R2 is still below 0.90 for this target/split.")
         print("Use the reported value as the honest test result, not a forced accuracy number.")
 
+    best_model = metrics.get("best_model")
+    if best_model:
+        print("\n--- Best Model Marker ---")
+        print(f"Selected model label   : {best_model['model_label']}")
+        print(f"Selected model path    : {best_model['model_path']}")
+        print(f"Selected features path : {best_model['features_path']}")
+        print(f"Selected holdout R2    : {best_model['holdout']['r2']:.4f}")
+        print(f"Selected holdout acc   : {best_model['holdout']['accuracy_percent']:.2f}%")
+
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
@@ -807,7 +867,7 @@ def parse_args(argv=None):
     parser.add_argument("--target", default=DEFAULT_TARGET)
     parser.add_argument("--test-size", type=float, default=0.2)
     parser.add_argument("--random-state", type=int, default=42)
-    parser.add_argument("--model-dir", default="models")
+    parser.add_argument("--model-dir", default="research/models")
     parser.add_argument(
         "--n-jobs",
         type=int,

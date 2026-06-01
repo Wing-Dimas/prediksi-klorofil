@@ -1,0 +1,26 @@
+profile: local
+python_path: ./.venv/bin/python
+install_deps: false
+
+target: klorofil total konversi
+basah_csv: images_masked/basah/extracted_features_basah.csv
+kering_csv: images_masked/kering/extracted_features_kering.csv
+test_size: 0.2
+random_state: 42
+model_dir: research/models
+
+n_jobs: 16
+cv_splits: 5
+random_search_iter: 20
+verbose: 1
+reuse_best_params: false
+best_model_json: research/models/best_model.json
+best_model_label: auto
+
+input_dir: image
+spectro_xlsx: "Data uji spektro.xlsx"
+
+skip_masking: true
+skip_feature_extraction: true
+skip_tests: false
+zip_output: false

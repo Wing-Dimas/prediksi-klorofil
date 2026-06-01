@@ -1,6 +1,6 @@
 import unittest
 
-from masking_image import normalize_spectro_rows
+from research.masking_image import normalize_spectro_rows
 
 
 class SpectroConversionTest(unittest.TestCase):

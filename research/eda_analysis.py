@@ -8,8 +8,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from feature_extraction import FEATURE_COLUMNS
-from train_rf import DEFAULT_TARGET, build_combined_dataset, get_feature_columns
+from research.feature_extraction import FEATURE_COLUMNS
+from research.train_rf import DEFAULT_TARGET, build_combined_dataset, get_feature_columns
 
 
 def ensure_output_dir(output_dir):

@@ -1,0 +1,89 @@
+{
+  "selection_metric": "holdout_r2",
+  "target": "klorofil total konversi",
+  "best_model": {
+    "model_label": "selected_features",
+    "model_path": "research/models/rf_model_selected.joblib",
+    "features_path": "research/models/features_selected.joblib",
+    "metrics_path": "research/models/metrics_selected.json",
+    "feature_count": 5,
+    "features": [
+      "S_std",
+      "NDI_std",
+      "R_mean",
+      "H_mean",
+      "NDI_mean"
+    ],
+    "holdout": {
+      "r2": 0.669846276640969,
+      "accuracy_percent": 66.98462766409689,
+      "mae": 0.5812422958783493,
+      "rmse": 0.6533111972267137
+    }
+  },
+  "candidates": [
+    {
+      "model_label": "full_features",
+      "model_path": "research/models/rf_model_combined.joblib",
+      "features_path": "research/models/features_combined.joblib",
+      "metrics_path": "research/models/metrics_combined.json",
+      "feature_count": 28,
+      "features": [
+        "V_std",
+        "H_min",
+        "R_std",
+        "G_std",
+        "NDI_mean",
+        "G_mean",
+        "H_max",
+        "V_mean",
+        "S_mean",
+        "G_min",
+        "H_std",
+        "V_min",
+        "B_std",
+        "NDI_min",
+        "S_std",
+        "S_min",
+        "B_max",
+        "NDI_std",
+        "R_min",
+        "G_max",
+        "R_mean",
+        "B_mean",
+        "S_max",
+        "R_max",
+        "V_max",
+        "NDI_max",
+        "B_min",
+        "H_mean"
+      ],
+      "holdout": {
+        "r2": 0.5283884221491988,
+        "accuracy_percent": 52.83884221491988,
+        "mae": 0.6974514429872275,
+        "rmse": 0.7808259371742425
+      }
+    },
+    {
+      "model_label": "selected_features",
+      "model_path": "research/models/rf_model_selected.joblib",
+      "features_path": "research/models/features_selected.joblib",
+      "metrics_path": "research/models/metrics_selected.json",
+      "feature_count": 5,
+      "features": [
+        "S_std",
+        "NDI_std",
+        "R_mean",
+        "H_mean",
+        "NDI_mean"
+      ],
+      "holdout": {
+        "r2": 0.669846276640969,
+        "accuracy_percent": 66.98462766409689,
+        "mae": 0.5812422958783493,
+        "rmse": 0.6533111972267137
+      }
+    }
+  ]
+}

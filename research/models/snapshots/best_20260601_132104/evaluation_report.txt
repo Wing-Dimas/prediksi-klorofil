@@ -1,0 +1,79 @@
+LAPORAN EVALUASI MODEL PREDIKSI KLOROFIL
+
+1. Tujuan
+Penelitian ini bertujuan membangun model Random Forest untuk memprediksi nilai klorofil total konversi dari fitur warna citra daun yang sudah melalui proses masking.
+
+2. Ringkasan Data
+- Data basah sebelum rata-rata: 300 baris.
+- Data kering sebelum rata-rata: 300 baris.
+- Metode rata-rata: group_by_Sampel_and_condition.
+- Data basah setelah rata-rata per Sampel dan condition: 30 data.
+- Data kering setelah rata-rata per Sampel dan condition: 30 data.
+- Total data gabungan setelah rata-rata: 60 data.
+- Target prediksi: klorofil total konversi.
+- Jumlah fitur model yang digunakan: 28 fitur.
+- RandomizedSearchCV mencoba 20 kombinasi parameter per pencarian.
+
+3. Alur Pemrosesan
+- Gambar daun masked diekstraksi menjadi fitur warna RGB, HSV, dan NDI.
+- Data basah dirata-ratakan berdasarkan kolom Sampel dan condition.
+- Data kering dirata-ratakan berdasarkan kolom Sampel dan condition.
+- Data basah dan kering yang sudah dirata-ratakan digabung menjadi satu dataset.
+- Dataset gabungan dibagi menjadi train 80 persen dan test 20 persen.
+- Data train digunakan untuk pencarian parameter terbaik dengan RandomizedSearchCV dan Leave-One-Out CV.
+- Karena tiap fold LOO hanya punya satu data test, tuning memakai skor MAE negatif; R2 LOO dihitung dari seluruh prediksi out-of-fold.
+- Model terbaik diuji pada data holdout/test.
+
+4. Parameter Model Terbaik
+{'n_estimators': 200, 'min_samples_split': 4, 'min_samples_leaf': 3, 'min_impurity_decrease': 0.05, 'max_samples': None, 'max_leaf_nodes': 20, 'max_features': 0.4, 'max_depth': 5, 'criterion': 'friedman_mse', 'ccp_alpha': 0.01, 'bootstrap': False}
+
+5. Hasil Evaluasi
+- Train R2: 0.9298.
+- Train accuracy proxy: 92.98 persen.
+- Train MAE: 0.2434.
+- Train RMSE: 0.3315.
+- Train CV best MAE: 0.8461.
+- Combined LOO R2: 0.2476.
+- Combined LOO MAE: 0.8067.
+- Combined LOO RMSE: 1.0681.
+- Holdout / test R2: 0.5284.
+- Holdout / test accuracy proxy: 52.84 persen.
+- Holdout / test MAE: 0.6975.
+- Holdout / test RMSE: 0.7808.
+
+6. Interpretasi Metrik
+- R2 menunjukkan seberapa baik model menjelaskan variasi nilai klorofil. Nilai mendekati 1 berarti prediksi semakin baik.
+- MAE menunjukkan rata-rata selisih absolut antara nilai aktual dan prediksi.
+- RMSE memberi penalti lebih besar pada kesalahan prediksi yang besar.
+- Holdout/test adalah data yang tidak dipakai untuk training, sehingga menjadi evaluasi akhir yang lebih jujur.
+
+7. Feature Importance Teratas
+- Rank 1: S_std = 0.162511
+- Rank 2: NDI_std = 0.113251
+- Rank 3: R_mean = 0.074961
+- Rank 4: H_mean = 0.072154
+- Rank 5: NDI_mean = 0.063398
+- Rank 6: G_mean = 0.057272
+- Rank 7: V_mean = 0.054540
+- Rank 8: V_min = 0.052071
+- Rank 9: B_min = 0.040847
+- Rank 10: V_std = 0.035335
+
+8. Evaluasi Pengurangan Fitur
+- Model fitur terpilih terbaik memakai top 5 fitur.
+- Holdout/test R2 model fitur terpilih: 0.6698.
+- Holdout/test MAE model fitur terpilih: 0.5812.
+- Holdout/test RMSE model fitur terpilih: 0.6533.
+- Apakah fitur terpilih lebih baik dari fitur penuh: ya.
+
+9. File Hasil
+- File train split: research/models/train_test_split/train_split.csv
+- File test split: research/models/train_test_split/test_split.csv
+- File prediksi test: research/models/train_test_split/test_predictions.csv
+- File pembanding evaluasi train/test: research/models/evaluation_comparison.csv
+- File feature importance: research/models/feature_importance_full.csv
+- Plot feature importance: research/models/feature_importance_full.png
+- Perbandingan selected feature: research/models/selected_feature_comparison.csv
+
+10. Kesimpulan
+Model Random Forest dengan 28 fitur citra menghasilkan holdout/test R2 sebesar 0.5284 atau accuracy proxy 52.84 persen untuk target klorofil total konversi. Nilai ini perlu dibaca sebagai hasil evaluasi holdout yang jujur pada dataset saat ini.

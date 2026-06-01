@@ -1,28 +1,35 @@
 import argparse
+import json
 from pathlib import Path
 
 import joblib
 import pandas as pd
 
-from feature_extraction import extract_features
+from research.feature_extraction import extract_features
 
 
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
-CONDITION_BATCH_SIZES = {
-    "basah": 10,
-    "kering": 10,
-}
+CONDITIONS = ("basah", "kering")
 
 
 def default_model_paths():
-    return "models/rf_model_combined.joblib", "models/features_combined.joblib"
+    marker_path = Path("research/models/best_model.json")
+    if marker_path.exists():
+        with open(marker_path, encoding="utf-8") as marker_file:
+            marker = json.load(marker_file)
+        best_model = marker.get("best_model", {})
+        model_path = best_model.get("model_path")
+        features_path = best_model.get("features_path")
+        if model_path and features_path:
+            return model_path, features_path
+    return "research/models/rf_model_selected.joblib", "research/models/features_selected.joblib"
 
 
 def infer_condition_from_path(path):
     path = Path(path)
     for part in reversed(path.parts):
         lower_part = part.lower()
-        if lower_part in CONDITION_BATCH_SIZES:
+        if lower_part in CONDITIONS:
             return lower_part
     return None
 
@@ -32,8 +39,6 @@ def resolve_batch_size(condition=None, batch_size=None):
         if batch_size <= 0:
             raise ValueError("--batch-size harus lebih dari 0.")
         return batch_size
-    if condition:
-        return CONDITION_BATCH_SIZES[condition]
     return None
 
 
@@ -143,9 +148,9 @@ def parse_args():
     parser.add_argument("--dir", default=None, help="Folder gambar masked.")
     parser.add_argument(
         "--condition",
-        choices=sorted(CONDITION_BATCH_SIZES),
+        choices=sorted(CONDITIONS),
         default=None,
-        help="Kondisi daun. Jika batch-size kosong: basah=10, kering=10.",
+        help="Kondisi daun (opsional metadata output).",
     )
     parser.add_argument("--batch-size", type=int, default=None, help="Jumlah gambar pertama dari --dir.")
     parser.add_argument("--model", default=None, help="Path model .joblib.")

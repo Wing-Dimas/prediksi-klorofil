@@ -1,0 +1,48 @@
+{
+  "target": "klorofil total konversi",
+  "model_path": "research/models/rf_model_selected.joblib",
+  "features_path": "research/models/features_selected.joblib",
+  "metrics_path": "research/models/metrics_selected.json",
+  "feature_count": 5,
+  "features": [
+    "S_std",
+    "NDI_std",
+    "R_mean",
+    "H_mean",
+    "NDI_mean"
+  ],
+  "best_params": {
+    "n_estimators": 500,
+    "min_samples_split": 6,
+    "min_samples_leaf": 1,
+    "min_impurity_decrease": 0.0,
+    "max_samples": null,
+    "max_leaf_nodes": 50,
+    "max_features": 0.5,
+    "max_depth": 8,
+    "criterion": "friedman_mse",
+    "ccp_alpha": 0.05,
+    "bootstrap": false
+  },
+  "train_cv_best_neg_mae": -0.7980679496655556,
+  "train_cv_best_mae": 0.7980679496655556,
+  "combined_loo": {
+    "r2": 0.38922943120060527,
+    "accuracy_percent": 38.92294312006052,
+    "mae": 0.7393448184398886,
+    "rmse": 0.9623916171116474
+  },
+  "train": {
+    "r2": 0.8548325169303073,
+    "accuracy_percent": 85.48325169303072,
+    "mae": 0.38416844038504827,
+    "rmse": 0.476676266862285
+  },
+  "holdout": {
+    "r2": 0.669846276640969,
+    "accuracy_percent": 66.98462766409689,
+    "mae": 0.5812422958783493,
+    "rmse": 0.6533111972267137
+  },
+  "improved_holdout_r2": true
+}
