@@ -1,0 +1,151 @@
+{
+  "target": "klorofil total konversi",
+  "rows_before_average": {
+    "basah": 300,
+    "kering": 300
+  },
+  "rows_after_average": {
+    "basah": 30,
+    "kering": 30,
+    "combined": 60
+  },
+  "averaging_method": "group_by_Sampel_and_condition",
+  "n_jobs": 10,
+  "cv_splits": 5,
+  "cv_method": "leave_one_out",
+  "random_search_iter": 20,
+  "verbose": 1,
+  "training_durations_seconds": {
+    "model_1_full_features": 49.45211775200005,
+    "model_2_selected_total": 157.99939947799976,
+    "model_2_selected_final_fit": 0.6627189820001149,
+    "model_2_candidates": [
+      {
+        "feature_count": 5,
+        "duration_seconds": 51.48343650900006
+      },
+      {
+        "feature_count": 10,
+        "duration_seconds": 52.876846539000326
+      },
+      {
+        "feature_count": 15,
+        "duration_seconds": 52.82869773599941
+      }
+    ],
+    "total_pipeline": 208.03809755299972
+  },
+  "feature_count": 28,
+  "best_params": {
+    "n_estimators": 200,
+    "min_samples_split": 4,
+    "min_samples_leaf": 3,
+    "min_impurity_decrease": 0.05,
+    "max_samples": null,
+    "max_leaf_nodes": 20,
+    "max_features": 0.4,
+    "max_depth": 5,
+    "criterion": "friedman_mse",
+    "ccp_alpha": 0.01,
+    "bootstrap": false
+  },
+  "train_cv_best_neg_mae": -0.8460555732235329,
+  "train_cv_best_mae": 0.8460555732235329,
+  "combined_loo": {
+    "r2": 0.24761816218391497,
+    "accuracy_percent": 24.7618162183915,
+    "mae": 0.8066972394141605,
+    "rmse": 1.068149231403446
+  },
+  "train": {
+    "r2": 0.9298015346783244,
+    "accuracy_percent": 92.98015346783244,
+    "mae": 0.24341543576810665,
+    "rmse": 0.33147643911404845
+  },
+  "holdout": {
+    "r2": 0.5283884221491988,
+    "accuracy_percent": 52.83884221491988,
+    "mae": 0.6974514429872275,
+    "rmse": 0.7808259371742425
+  },
+  "train_test_files": {
+    "train_split": "research/models/train_test_split/train_split.csv",
+    "test_split": "research/models/train_test_split/test_split.csv",
+    "test_predictions": "research/models/train_test_split/test_predictions.csv",
+    "target": "klorofil total konversi"
+  },
+  "feature_importance_csv": "research/models/feature_importance_full.csv",
+  "feature_importance_plot": "research/models/feature_importance_full.png",
+  "selected_feature_comparison_csv": "research/models/selected_feature_comparison.csv",
+  "evaluation_comparison_csv": "research/models/evaluation_comparison.csv",
+  "evaluation_report": "research/models/evaluation_report.txt",
+  "best_selected_model": {
+    "model_path": "research/models/rf_model_selected.joblib",
+    "features_path": "research/models/features_selected.joblib",
+    "metrics_path": "research/models/metrics_selected.json",
+    "feature_count": 5,
+    "features": [
+      "S_std",
+      "NDI_std",
+      "R_mean",
+      "H_mean",
+      "NDI_mean"
+    ],
+    "best_params": {
+      "n_estimators": 500,
+      "min_samples_split": 6,
+      "min_samples_leaf": 1,
+      "min_impurity_decrease": 0.0,
+      "max_samples": null,
+      "max_leaf_nodes": 50,
+      "max_features": 0.5,
+      "max_depth": 8,
+      "criterion": "friedman_mse",
+      "ccp_alpha": 0.05,
+      "bootstrap": false
+    },
+    "train_cv_best_neg_mae": -0.7980679496655556,
+    "train_cv_best_mae": 0.7980679496655556,
+    "combined_loo": {
+      "r2": 0.38922943120060527,
+      "accuracy_percent": 38.92294312006052,
+      "mae": 0.7393448184398886,
+      "rmse": 0.9623916171116474
+    },
+    "train": {
+      "r2": 0.8548325169303073,
+      "accuracy_percent": 85.48325169303072,
+      "mae": 0.38416844038504827,
+      "rmse": 0.476676266862285
+    },
+    "holdout": {
+      "r2": 0.669846276640969,
+      "accuracy_percent": 66.98462766409689,
+      "mae": 0.5812422958783493,
+      "rmse": 0.6533111972267137
+    },
+    "improved_holdout_r2": true
+  },
+  "best_model_marker_path": "research/models/best_model.json",
+  "best_model": {
+    "model_label": "selected_features",
+    "model_path": "research/models/rf_model_selected.joblib",
+    "features_path": "research/models/features_selected.joblib",
+    "metrics_path": "research/models/metrics_selected.json",
+    "feature_count": 5,
+    "features": [
+      "S_std",
+      "NDI_std",
+      "R_mean",
+      "H_mean",
+      "NDI_mean"
+    ],
+    "holdout": {
+      "r2": 0.669846276640969,
+      "accuracy_percent": 66.98462766409689,
+      "mae": 0.5812422958783493,
+      "rmse": 0.6533111972267137
+    }
+  }
+}

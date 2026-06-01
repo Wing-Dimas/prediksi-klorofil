@@ -1,5 +1,6 @@
 from pathlib import Path
 import tempfile
+import json
 
 import cv2
 import joblib
@@ -9,8 +10,15 @@ from PIL import Image
 
 
 APP_DIR = Path(__file__).resolve().parent
-MODEL_PATH = APP_DIR / "models" / "rf_model_combined.joblib"
-FEATURES_PATH = APP_DIR / "models" / "features_combined.joblib"
+PROJECT_DIR = APP_DIR.parent
+APP_MODELS_DIR = APP_DIR / "models"
+PROJECT_MODELS_DIR = PROJECT_DIR / "research" / "models"
+BEST_MODEL_MARKER = APP_MODELS_DIR / "best_model.json"
+FALLBACK_BEST_MODEL_MARKER = PROJECT_MODELS_DIR / "best_model.json"
+DEFAULT_MODEL_PATH = APP_MODELS_DIR / "rf_model_selected.joblib"
+DEFAULT_FEATURES_PATH = APP_MODELS_DIR / "features_selected.joblib"
+FALLBACK_MODEL_PATH = PROJECT_MODELS_DIR / "rf_model_selected.joblib"
+FALLBACK_FEATURES_PATH = PROJECT_MODELS_DIR / "features_selected.joblib"
 
 CONDITION_BATCH_SIZES = {
     "basah": 10,
@@ -47,6 +55,69 @@ FEATURE_COLUMNS = [
     "B_min",
     "H_mean",
 ]
+
+
+def resolve_artifact_path(path_str, fallback):
+    if not path_str:
+        return fallback
+    candidate = Path(path_str)
+    if candidate.is_absolute():
+        return candidate
+
+    project_candidate = PROJECT_DIR / candidate
+    if project_candidate.exists():
+        return project_candidate
+
+    app_candidate = APP_DIR / candidate
+    if app_candidate.exists():
+        return app_candidate
+
+    if candidate.parts and candidate.parts[0] == "models":
+        app_models_candidate = APP_DIR / candidate
+        if app_models_candidate.exists():
+            return app_models_candidate
+        project_models_candidate = PROJECT_DIR / "research" / candidate
+        if project_models_candidate.exists():
+            return project_models_candidate
+
+    return fallback
+
+
+def resolve_marker_path():
+    if BEST_MODEL_MARKER.exists():
+        return BEST_MODEL_MARKER
+    if FALLBACK_BEST_MODEL_MARKER.exists():
+        return FALLBACK_BEST_MODEL_MARKER
+    return None
+
+
+def get_model_info_markdown():
+    marker_path = resolve_marker_path()
+    if marker_path is not None:
+        with open(marker_path, encoding="utf-8") as marker_file:
+            marker = json.load(marker_file)
+        best = marker.get("best_model", {})
+        holdout = best.get("holdout", {})
+        features = best.get("features", [])
+        features_preview = ", ".join(features) if features else "-"
+        return (
+            "### Informasi Model Aktif\n"
+            f"- Label model: `{best.get('model_label', '-')}`\n"
+            f"- Feature count: `{best.get('feature_count', '-')}`\n"
+            f"- Holdout R2: `{holdout.get('r2', '-')}`\n"
+            f"- Holdout accuracy proxy: `{holdout.get('accuracy_percent', '-')}`\n"
+            f"- Holdout MAE: `{holdout.get('mae', '-')}`\n"
+            f"- Holdout RMSE: `{holdout.get('rmse', '-')}`\n"
+            f"- Features: `{features_preview}`\n"
+            f"- Marker: `{marker_path}`"
+        )
+
+    return (
+        "### Informasi Model Aktif\n"
+        "- Marker `best_model.json` belum ditemukan.\n"
+        f"- Fallback model: `{DEFAULT_MODEL_PATH}` atau `{FALLBACK_MODEL_PATH}`\n"
+        f"- Fallback features: `{DEFAULT_FEATURES_PATH}` atau `{FALLBACK_FEATURES_PATH}`"
+    )
 
 
 def channel_stats(prefix, values):
@@ -135,11 +206,25 @@ def process_one_image(uploaded_file, image_size=(256, 256)):
 
 
 def load_model():
-    if not MODEL_PATH.exists():
-        raise FileNotFoundError(f"Model tidak ditemukan: {MODEL_PATH}")
-    if not FEATURES_PATH.exists():
-        raise FileNotFoundError(f"Daftar fitur tidak ditemukan: {FEATURES_PATH}")
-    return joblib.load(MODEL_PATH), joblib.load(FEATURES_PATH)
+    selected_model_label = "selected_features (fallback)"
+    model_path = DEFAULT_MODEL_PATH if DEFAULT_MODEL_PATH.exists() else FALLBACK_MODEL_PATH
+    features_path = DEFAULT_FEATURES_PATH if DEFAULT_FEATURES_PATH.exists() else FALLBACK_FEATURES_PATH
+
+    marker_path = resolve_marker_path()
+    if marker_path is not None:
+        with open(marker_path, encoding="utf-8") as marker_file:
+            marker = json.load(marker_file)
+        best_model = marker.get("best_model", {})
+        selected_model_label = best_model.get("model_label", "unknown")
+        model_path = resolve_artifact_path(best_model.get("model_path"), model_path)
+        features_path = resolve_artifact_path(best_model.get("features_path"), features_path)
+
+    if not model_path.exists():
+        raise FileNotFoundError(f"Model tidak ditemukan: {model_path}")
+    if not features_path.exists():
+        raise FileNotFoundError(f"Daftar fitur tidak ditemukan: {features_path}")
+
+    return joblib.load(model_path), joblib.load(features_path), selected_model_label
 
 
 def predict_from_uploads(files, condition, batch_size):
@@ -164,7 +249,7 @@ def predict_from_uploads(files, condition, batch_size):
         coverage_rows.append({"gambar": filename, "coverage_pct": coverage})
 
     averaged_features = pd.DataFrame(feature_rows).mean(numeric_only=True).to_dict()
-    model, feature_cols = load_model()
+    model, feature_cols, model_label = load_model()
     X = pd.DataFrame([averaged_features])[feature_cols]
     prediction = float(model.predict(X)[0])
 
@@ -177,7 +262,7 @@ def predict_from_uploads(files, condition, batch_size):
         f"## Prediksi klorofil total konversi: {prediction:.4f}\n\n"
         f"**Kondisi:** {condition}  \n"
         f"**Gambar dipakai:** {expected_size} dari {len(files)} upload  \n"
-        f"**Model:** Random Forest 28 fitur citra  \n"
+        f"**Model:** Random Forest ({model_label})  \n"
         f"**Rata-rata coverage masking:** {coverage_df['coverage_pct'].mean():.2f}%"
     )
     return summary, features_df, coverage_df, gallery
@@ -198,6 +283,7 @@ def build_app():
             </div>
             """
         )
+        gr.Markdown(get_model_info_markdown())
 
         with gr.Row():
             with gr.Column(scale=1):

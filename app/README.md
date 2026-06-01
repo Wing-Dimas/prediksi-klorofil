@@ -14,7 +14,7 @@ Alur aplikasi:
 1. Upload gambar daun.
 2. Pilih kondisi daun: `kering` atau `basah`.
 3. Aplikasi melakukan masking otomatis.
-4. Aplikasi mengekstrak 28 fitur warna.
+4. Aplikasi mengekstrak fitur warna dari hasil masking.
 5. Fitur gambar dalam satu sampel dirata-ratakan.
 6. Model Random Forest memprediksi nilai klorofil total konversi.
 
@@ -25,14 +25,17 @@ Ukuran upload mengikuti data per sampel:
 
 Model yang dipakai:
 
-- `models/rf_model_combined.joblib`
-- `models/features_combined.joblib`
+- Aplikasi memprioritaskan marker `models/best_model.json` (di dalam folder `app`).
+- Jika marker belum ada, fallback ke:
+  - `models/rf_model_selected.joblib`
+  - `models/features_selected.joblib`
+- Untuk kebutuhan pengembangan lokal, aplikasi masih bisa fallback ke `../research/models/...` bila artefak di `app/models` tidak ada.
 
 Cara menjalankan lokal:
 
 ```bash
-pip install -r requirements.txt
-python app.py
+./run_app.sh --install-deps
+./run_app.sh
 ```
 
 Untuk deploy ke Hugging Face Spaces, upload seluruh isi folder `app`.
